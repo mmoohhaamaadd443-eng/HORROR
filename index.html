@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>حارس البيت المرعب 3D - نسخة طعن المتسلل</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body { background: #000; overflow: hidden; font-family: sans-serif; color: #fff; }
+        #canvas3d { display: block; margin: 0 auto; background: #050505; border-bottom: 4px solid #222; }
+        #ui { position: absolute; top: 15px; left: 15px; font-size: 18px; font-weight: bold; text-shadow: 2px 2px #000; display: flex; flex-direction: column; gap: 5px; pointer-events: none; }
+        #msg { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); font-size: 24px; font-weight: bold; text-align: center; text-shadow: 3px 3px 6px #000; width: 90%; pointer-events: none; line-height: 1.5; }
+        
+        /* 🔪 مجسم السكينة الفضية الحادة بوسط الشاشة */
+        #knife-container { position: absolute; bottom: 0; left: 55%; transform: translateX(-50%); width: 220px; height: 220px; pointer-events: none; transition: transform 0.08s ease-in-out; }
+        #knife { width: 100%; height: 100%; object-fit: contain; }
+        .slashing { transform: translateX(-70%) translateY(40px) rotate(-40deg) scale(1.1) !important; }
+        #instructions { position: absolute; bottom: 15px; width: 100%; text-align: center; font-size: 14px; color: #aaa; text-shadow: 1px 1px #000; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+<div id="ui">
+    <div style="color: #ffcc00;">🔑 مفاتيحك المحروسة بالبيت: <span id="keysCount">3</span> / 3</div>
+    <div style="color: #ff3333;">حالة المتسلل: <span id="thiefState">يبحث عن مفاتيحك ليسرقها!</span></div>
+    <div style="color: #00ffcc;">الطابق الحالي: <span id="floorState">الطابق الأول (الأرضي)</span></div>
+</div>
+<div id="msg">🩸 حارس البيت: تسلل الشاب لبيتك! 🩸<br><span style="font-size: 15px; color: #ff8888;">انقر بالماوس هنا أولاً! <br>تحرك بالأسهم، اصعد الدرج لغرفة الخردة، واكبس Space لتطعنه بالسكين وتقتله قبل أن يسرق مفاتيحك ويهرب!</span></div>
+<div id="instructions">التحكم: الأسهم أو W,A,S,D للمشي | زر Space لطعن وقتل الشاب 🔪</div>
+<canvas id="canvas3d"></canvas>
+
+<!-- السكينة الحادة بيدك -->
+<div id="knife-container">
+    <svg id="knife" viewBox="0 0 100 100">
+        <rect x="46" y="65" width="8" height="30" rx="2" fill="#3a2212" stroke="#22140b" stroke-width="1"/>
+        <path d="M46,15 Q54,10 54,61 L46,61 Z" fill="#cccccc" stroke="#ffffff" stroke-width="0.5"/>
+        <path d="M50,15 L50,61" stroke="#aaaaaa" stroke-width="0.5"/>
+    </svg>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas3d');
+    const ctx = canvas.getContext('2d');
+    const keysCountEl = document.getElementById('keysCount');
+    const thiefStateEl = document.getElementById('thiefState');
+    const floorStateEl = document.getElementById('floorState');
+    const msgEl = document.getElementById('msg');
+    const knifeContainer = document.getElementById('knife-container');
+
+    canvas.width = window.innerWidth > 700 ? 700 : window.innerWidth;
+    canvas.height = window.innerHeight - 40;
+
+    // خريطة البيت الكبير المكون من طابقين وغرف صغار ومرحاض وخردة
+    // 1 جدار البيت، 3 لوحة فنية معلقة، 4 درج صاعد للطابق الثاني، 5 غرفة الخردة والكراتين، 0 ممر
+    let mapFloor1 = [
+        [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+        [1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,1],
+        [1,0,3,0,1,0,3,0,1,0,3,0,1,0,0,1],
+        [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+        [1,1,1,0,1,1,1,1,1,1,0,1,1,1,1,1],
+        [1,0,0,0,0,0,0,4,0,0,0,0,0,0,0,1],
+        [1,0,6,6,1,0,0,4,0,0,1,6,6,6,0,1],
+        [1,0,6,6,1,0,0,0,0,0,1,6,6,6,0,1],
+        [1,0,0,0,1,0,0,0,0,0,1,0,0,0,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    let mapFloor2 = [
+        [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+        [1,0,0,0,1,0,0,0,0,0,0,0,1,5,5,1],
+        [1,0,3,0,1,0,0,0,0,0,0,0,1,5,5,1],
+        [1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,1],
+        [1,1,0,1,1,1,1,1,1,1,1,1,1,1,0,1],
+        [1,0,0,0,0,0,0,4,0,0,0,0,0,0,0,1],
+        [1,0,0,0,0,0,0,4,0,0,0,0,0,0,0,1],
+        [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+        [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1],
+        [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+    ];
+
+    let currentMap = mapFloor1;
+    let currentFloor = 1;
+    const mapWidth = 16; const mapHeight = 10; const cellSize = 64;
+
+    let player = { x: 96, y: 96, angle: 0, speed: 2.5, turnSpeed: 0.05, isAttacking: false };
+    let inputKeys = {}; let gameOver = false; let gameWon = false; let gameStarted = false;
+
+    // الشاب المتسلل (يبدأ في غرف الطابق الأول يبحث عن المفاتيح)
+    let thief = { x: 13 * 64 + 32, y: 4 * 64 + 32, speed: 0.9, runSpeed: 2.6, floor: 1, state: 'searching', hideTimer: 0 };
+
+    // المفاتيح الثلاثة الخاصة بك والتي يجب أن تحرسها من السرقة
+    let myKeys = [
+        { x: 5 * 64 + 32, y: 1 * 64 + 32, floor: 1, safe: true },
+        { x: 1 * 64 + 32, y: 8 * 64 + 32, floor: 1, safe: true },
+        { x: 14 * 64 + 32, y: 8 * 64 + 32, floor: 2, safe: true } // مفتاح فوق بغرفة الخردة
+    ];
+    let remainingKeys = 3;
+
+    window.addEventListener('keydown', (e) => {
+        if(!gameStarted && !gameOver && !gameWon) { gameStarted = true; msgEl.innerText = ""; }
+        inputKeys[e.code] = true;
+        if(e.code === 'Space') slashKnife();
+    });
+    window.addEventListener('keyup', (e) => inputKeys[e.code] = false);
+    canvas.addEventListener('mousedown', () => canvas.focus());
+
+    // حركة طعن بالسكين
+    function slashKnife() {
+        if(player.isAttacking || gameOver || gameWon) return;
+        player.isAttacking = true;
+        knifeContainer.classList.add('slashing');
+
+        // فحص قتل الشاب المتسلل إذا كان قريباً وأمامك وفي نفس الطابق
+        let tdx = player.x - thief.x; let tdy = player.y - thief.y;
+        let tDist = Math.sqrt(tdx*tdx + tdy*tdy);
+        if (tDist < 55 && thief.floor === currentFloor && thief.state !== 'hidden') {
+            gameWon = true;
+            thiefStateEl.innerText = "تم القضاء عليه بالسكين! 🩸";
+            msgEl.innerHTML = "🎉 كفووو يا بطل! 🎉<br>لقد أمسكت بالشاب المتسلل وطعنته بالسكين وحميت بيتك ومفاتيحك بنجاح!";
+            msgEl.style.color = "#00ff00";
+        }
+
+        setTimeout(() => { knifeContainer.classList.remove('slashing'); player.isAttacking = false; }, 120);
+    }
+
+    function updateGame() {
+        if (gameOver || gameWon || !gameStarted) return;
+
+        let moveX = 0; let moveY = 0;
+        if (inputKeys['ArrowUp'] || inputKeys['KeyW']) {
+            moveX += Math.cos(player.angle) * player.speed;
+            moveY += Math.sin(player.angle) * player.speed;
+        }
+        if (inputKeys['ArrowDown'] || inputKeys['KeyS']) {
+            moveX -= Math.cos(player.angle) * player.speed;
+            moveY -= Math.sin(player.angle) * player.speed;
+        }
+        if (inputKeys['ArrowLeft'] || inputKeys['KeyA']) player.angle -= player.turnSpeed;
+        if (inputKeys['ArrowRight'] || inputKeys['KeyD']) player.angle += player.turnSpeed;
+
+        let newX = player.x + moveX; let newY = player.y + moveY;
+        let pCellX = Math.floor(player.x / cellSize);
+        let pCellY = Math.floor(player.y / cellSize);
+
+        if (currentMap[pCellY][Math.floor(newX / cellSize)] !== 1) player.x = newX;
+        if (currentMap[Math.floor(newY / cellSize)][pCellX] !== 1) player.y = newY;
+
+        // 🛗 ميزة الدرج (رقم 4): الانتقال بين الطوابق عند لمس الدرج
+        if (currentMap[pCellY][pCellX] === 4) {
+            if (currentFloor === 1) {
+                currentFloor = 2; currentMap = mapFloor2; player.x = 2 * 64 + 32; player.y = 4 * 64 + 32;
+            } else {
+                currentFloor = 1; currentMap = mapFloor1; player.x = 2 * 64 + 32; player.y = 4 * 64 + 32;
+            }
+            floorStateEl.innerText = currentFloor === 1 ? "الطابق الأول (الأرضي)" : "الطابق الثاني (الأعلى)";
+        }
+
+        // 🧠 ذكاء وحركات الشاب المتسلل
+        let tdx = player.x - thief.x; let tdy = player.y - thief.y;
+        let tDist = Math.sqrt(tdx*tdx + tdy*tdy);
+
+        if (thief.floor === currentFloor && tDist < 180 && thief.state !== 'hidden') {
+            // الشاب رآك أو شعر بوجودك! يهرب ليتخبى بغرفة الخردة (رقم 5) أو يبتعد بسرعة
+            thief.state = 'running';
+            thiefStateEl.innerText = "⚠️ الشاب مرعوب ويركض ليتخبى! 🏃‍♂️";
+            thiefStateEl.style.color = "#ffcc00";
+            thief.x -= (tdx / tDist) * thief.runSpeed;
+            thief.y -= (tdy / tDist) * thief.runSpeed;
+        } else if (thief.state === 'hidden') {
+            thief.hideTimer--;
+            thiefStateEl.innerText = "🤫 الشاب مختبئ بغرفة الخردة!";
+            thiefStateEl.style.color = "#00ffcc";
+            if (thief.hideTimer <= 0) { thief.state = 'searching'; }
+        } else {
+            // الشاب يتجول ببطء بحثاً عن المفاتيح لسرقتها
+            thiefStateEl.innerText = "يتجول في الغرف ويبحث عن مفاتيحك!";
+            thiefStateEl.style.color = "#fff";
+            thief.x += Math.cos(Date.now()/800) * thief.speed;
+        }
+
+        // إذا وصل الشاب لغرفة الخردة (رقم 5) وهو خائف، يختبئ فوراً
+        let tCellX = Math.floor(thief.x / cellSize);
+        let tCellY = Math.floor(thief.y / cellSize);
+        let thiefMap = thief.floor === 1 ? mapFloor1 : mapFloor2;
+        if (thiefMap[tCellY][tCellX] === 5 && thief.state === 'running') {
+            thief.state = 'hidden';
+            thief.hideTimer = 200;
+        }
+
+        // الشاب يحاول سرقة المفاتيح
+        myKeys.forEach(k => {
+            if (k.safe && k.floor === thief.floor) {
+                let kdx = thief.x - k.x; let kdy = thief.y - k.y;
+                if (Math.sqrt(kdx*kdx + kdy*kdy) < 30) {
+                    k.safe = false; remainingKeys--; keysCountEl.innerText = remainingKeys;
+                    if (remainingKeys === 0) {
+                        gameOver = true;
+                        msgEl.innerHTML = "😱 سرق الشاب كل المفاتيح وهرب من البيت! خسرت! 😱<br><span style='font-size:15px; color:#aaa;'>تحدّث الرابط مجدداً لتمنعه وتحرس بيتك!</span>";
+                        msgEl.style.color = "#ff1111";
+                    }
+                }
+            }
+        });
+    }
+
+    function drawGame() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#151111'; ctx.fillRect(0, 0, canvas.width, canvas.height/2); // السقف
+        ctx.fillStyle = '#221a1a'; ctx.fillRect(0, canvas.height/2, canvas.width, canvas.height/2); // الأرضية الخشبية
+
+        const fov = Math.PI / 3; const numRays = canvas.width;
+        let startAngle = player.angle - (fov / 2);
+        let depthBuffer = [];
+
+        for (let i = 0; i < numRays; i++) {
+            let rayAngle = startAngle + (i / numRays) * fov;
+            let distance = 0; let hitWall = false; let wallType = 1;
+            let cos = Math.cos(rayAngle); let sin = Math.sin(rayAngle);
+
+            while (!hitWall && distance < 500) {
+                distance += 1.5;
+                let checkX = Math.floor((player.x + cos * distance) / cellSize);
+                let checkY = Math.floor((player.y + sin * distance) / cellSize);
+                if (checkX < 0 || checkX >= mapWidth || checkY < 0 || checkY >= mapHeight) { hitWall = true; distance = 500; }
+                else if (currentMap[checkY][checkX] > 0) { hitWall = true; wallType = currentMap[checkY][checkX]; }
+            }
+
+            let correctedDist = distance * Math.cos(rayAngle - player.angle);
+            depthBuffer.push(correctedDist);
+            let wallHeight = (cellSize * canvas.height) / correctedDist;
+            let wallColor = Math.max(10, 140 - (correctedDist * 0.42));
+            
+            if (wallType === 1) ctx.fillStyle = `rgb(${wallColor - 20}, ${wallColor - 30}, ${wallColor - 30})`; 
+            else if (wallType === 3) ctx.fillStyle = `rgb(${wallColor + 30}, ${wallColor - 20}, ${wallColor - 20})`; // جدار معلق عليه لوحات
+            else if (wallType === 4) ctx.fillStyle = `rgb(${wallColor + 40}, ${wallColor * 0.6}, 30)`; // درج خشبي بني للطابق الثاني
+            else if (wallType === 5) ctx.fillStyle = `rgb(${wallColor - 40}, ${wallColor - 40}, ${wallColor - 35})`; // غرفة الخردة والكراتين
+            else if (wallType === 6) ctx.fillStyle = `rgb(${wallColor - 30}, ${wallColor}, ${wallColor + 20})`; // لون بلاط الحمام والمرحاض
+
+            ctx.fillRect(i, (canvas.height - wallHeight) / 2, 1, wallHeight);
+        }
+
+        let sprites = [];
+        myKeys.forEach(k => { if(k.safe && k.floor === currentFloor) sprites.push({ x: k.x, y: k.y, type: 'key' }); });
+        if(gameStarted && thief.floor === currentFloor && thief.state !== 'hidden') sprites.push({ x: thief.x, y: thief.y, type: 'thief' });
+
+        sprites.sort((a, b) => {
+            let da = Math.sqrt((a.x-player.x)**2 + (a.y-player.y)**2);
+            let db = Math.sqrt((b.x-player.x)**2 + (b.y-player.y)**2);
+            return db - da;
+        });
+
+        sprites.forEach(s => {
+            let sx = s.x - player.x; let sy = s.y - player.y;
+            let sd = Math.sqrt(sx*sx + sy*sy);
+            let angle = Math.atan2(sy, sx) - player.angle;
+            while (angle < -Math.PI) angle += 2 * Math.PI;
+            while (angle > Math.PI) angle -= 2 * Math.PI;
+
+            if (Math.abs(angle) < fov / 2 && sd > 15 && sd < 450) {
+                let size = (cellSize * canvas.height) / sd;
+                let screenX = (canvas.width / 2) + Math.tan(angle) * (canvas.width / 2) - (size / 2);
+                let screenY = (canvas.height - size) / 2;
+
+                if (depthBuffer[Math.floor(screenX + size/2)] > sd) {
+                    ctx.save(); ctx.globalAlpha = Math.max(0, 1 - (sd / 420));
+                    if(s.type === 'key') {
+                        // 🔑 مفاتيحك الذهبية اللامعة
+                        ctx.fillStyle = '#ffd700'; ctx.beginPath();
+                        ctx.arc(screenX + size/2, screenY + size/2, size/12, 0, Math.PI*2); ctx.fill();
+                        ctx.fillRect(screenX + size/2 - 2, screenY + size/2, 4, size/3);
+                    } else {
+                        // الشاب المتسلل (بشرة حقيقية وهودي أزرق وعيون خائفة)
+                        ctx.fillStyle = '#1e3d59'; ctx.beginPath();
+                        ctx.arc(screenX + size/2, screenY + size/2, size/2.4, 0, Math.PI*2); ctx.fill();
+                        ctx.fillStyle = '#ffdbac'; ctx.beginPath();
+                        ctx.arc(screenX + size/2, screenY + size/2.8, size/5, 0, Math.PI*2); ctx.fill();
+                        ctx.fillStyle = '#fff';
+                        ctx.beginPath(); ctx.arc(screenX + size/2.2, screenY + size/2.9, size/24, 0, Math.PI*2); ctx.fill();
+                        ctx.beginPath(); ctx.arc(screenX + size/1.8, screenY + size/2.9, size/24, 0, Math.PI*2); ctx.fill();
+                    }
+                    ctx.restore();
+                }
+            }
+        });
+    }
+
+    function gameLoop() { updateGame(); drawGame(); requestAnimationFrame(gameLoop); }
+    gameLoop();
+</script>
+</body>
+</html>
